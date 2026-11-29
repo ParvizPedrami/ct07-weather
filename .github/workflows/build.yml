@@ -31,7 +31,9 @@ jobs:
           KS_B64: ${{ secrets.CT07_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS_B64" ]; then
-            mkdir -p ~/.ct07 && echo "$KS_B64" | base64 -d > ~/.ct07/ct07-weather.jks
+            # пробелы и переносы строк при вставке секрета не мешают
+            mkdir -p ~/.ct07 && printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > ~/.ct07/ct07-weather.jks \
+              || { echo "::error::CT07_KEYSTORE_B64 не похож на base64 — вставьте содержимое ct07-weather.jks.b64.txt целиком"; exit 1; }
             echo "SIGNED=1" >> "$GITHUB_ENV"
           else
             echo "::warning::Нет секрета CT07_KEYSTORE_B64 — APK подписан временным ключом"
@@ -44,6 +46,12 @@ jobs:
         run: |
           [ -n "$CT07_KEYSTORE_PASS" ] || unset CT07_KEYSTORE_PASS
           ./build.sh
+      - name: APK подписан ключом погоды
+        if: env.SIGNED == '1'
+        run: |
+          # SHA-256 сертификата ключа «Погоды CT07»: чужой ключ = телефоны не примут обновление
+          apksigner verify --print-certs out/CT07Weather-*.apk | grep -q "726b28e2588d2ee1eadc8a0c75c68d75c6254aae7cd2f4f703d158ede2a66092" \
+            || { echo "::error::APK подписан не тем ключом (проверьте секреты)"; exit 1; }
       - name: Версия совпадает с тегом
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
