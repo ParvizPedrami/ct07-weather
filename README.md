@@ -46,7 +46,7 @@ CT07_KEYSTORE=~/.ct07/ct07-weather.jks CT07_KEYSTORE_PASS=... ./build.sh
 ## Выпуск новой версии
 
 1. Поднять `versionCode` и `versionName` в `app/AndroidManifest.xml`.
-2. Тег с описанием: `git tag -a v0.2.0 -m "Что нового…" && git push origin v0.2.0`.
+2. Описание в `notes/v0.2.0.md`, затем тег `v0.2.0` или Actions → build → Run workflow с галочкой «Выпустить релиз».
 3. GitHub Actions соберёт APK, подпишет ключом из секретов `CT07_KEYSTORE_B64` / `CT07_KEYSTORE_PASS`
    и создаст релиз. Телефоны увидят его в «Обновлении приложения».
 
