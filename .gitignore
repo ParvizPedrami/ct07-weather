@@ -1,0 +1,5 @@
+out/
+shots/build/
+shots/raw/
+shots/out/
+*.jks

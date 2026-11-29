@@ -1,0 +1,56 @@
+# Сборка APK на каждый push и выпуск релиза по тегу v* (его скачивает встроенное обновление).
+# Секреты репозитория: CT07_KEYSTORE_B64 (base64 файла ключа) и CT07_KEYSTORE_PASS.
+# Без секретов сборка проходит с временным ключом, но релиз не создаётся.
+name: build
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Инструменты Android (без Gradle)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-sdk-platform-23 android-sdk-build-tools dalvik-exchange apksigner zipalign aapt
+      - name: Ключ подписи
+        env:
+          KS_B64: ${{ secrets.CT07_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            mkdir -p ~/.ct07 && echo "$KS_B64" | base64 -d > ~/.ct07/ct07-weather.jks
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Нет секрета CT07_KEYSTORE_B64 — APK подписан временным ключом"
+          fi
+      - name: Сборка
+        env:
+          CT07_KEYSTORE_PASS: ${{ secrets.CT07_KEYSTORE_PASS }}
+        run: |
+          [ -n "$CT07_KEYSTORE_PASS" ] || unset CT07_KEYSTORE_PASS
+          ./build.sh
+      - name: Версия совпадает с тегом
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          V=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "versionName $V не совпадает с тегом $GITHUB_REF_NAME"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CT07Weather-apk
+          path: out/CT07Weather-*.apk
+      - name: Релиз на GitHub
+        if: startsWith(github.ref, 'refs/tags/v') && env.SIGNED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+          [ -n "$NOTES" ] || NOTES="Погода CT07 $GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" out/CT07Weather-*.apk --title "Погода CT07 $GITHUB_REF_NAME" --notes "$NOTES"
